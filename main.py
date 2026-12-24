@@ -223,11 +223,19 @@ def background():
 
 
 def counter():
+    """Wooden counter front with a polished top edge."""
     rect(0, 756, W, 800, WOOD_DARK)
     rect(0, 800, W, H, WOOD)
     for x in range(40, W, 128):
         rect(x, 812, x + 6, H, WOOD_DARK)
     rect(0, 756, W, 768, (196, 140, 92))
+    # Grain streaks along the counter top.
+    for x, length in ((90, 150), (330, 190), (600, 130), (820, 170)):
+        rect(x, 782, x + length, 787, (120, 78, 46))
+    # Brass foot rail near the floor.
+    rect(0, 996, W, 1006, GOLD)
+    for x in range(64, W, 192):
+        rect(x, 986, x + 10, 1014, WOOD_DARK)
 
 
 def shiba():
@@ -351,18 +359,24 @@ def sign_and_beans():
     scattered_beans()
 
 
+def png_chunk(kind, data):
+    """One PNG chunk: length, kind, data, CRC."""
+    return (struct.pack(">I", len(data)) + kind + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+
 def write_png(path):
-    raw = b"".join(b"\x00" + bytes(buf[y * W * 3:(y + 1) * W * 3])
-                   for y in range(H))
-
-    def chunk(kind, data):
-        return (struct.pack(">I", len(data)) + kind + data
-                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
-
+    """Encode the RGB buffer as a truecolour PNG, filter none."""
+    scanlines = []
+    for y in range(H):
+        row = bytes(buf[y * W * 3:(y + 1) * W * 3])
+        scanlines.append(b"\x00" + row)
+    header = struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0)
+    payload = zlib.compress(b"".join(scanlines), 9)
     png = (b"\x89PNG\r\n\x1a\n"
-           + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
-           + chunk(b"IDAT", zlib.compress(raw, 9))
-           + chunk(b"IEND", b""))
+           + png_chunk(b"IHDR", header)
+           + png_chunk(b"IDAT", payload)
+           + png_chunk(b"IEND", b""))
     with open(path, "wb") as handle:
         handle.write(png)
     return len(png)
